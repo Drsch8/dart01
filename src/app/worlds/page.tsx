@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { AutoRefresh } from '@/components/AutoRefresh'
 import { ModeNav } from '@/components/ModeNav'
 import { BrowserResults } from '@/components/worlds/BrowserResults'
-import { Results, sectionLabel } from '@/components/worlds/Results'
+import { Results } from '@/components/worlds/Results'
+import { sectionLabel } from '@/components/worlds/styles'
 import { loadChampionship, newestEdition } from '@/lib/championship'
 
 export const metadata: Metadata = { title: 'World Championship · Darts' }

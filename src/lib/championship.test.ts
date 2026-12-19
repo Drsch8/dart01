@@ -128,6 +128,8 @@ describe('parseSchedule', () => {
     expect(s).toMatchObject({ name: 'Evening session', time: '19:00 GMT' })
     expect(s.matches.map((m) => [m.no, m.round, m.winner])).toEqual([[1, 'First round', 0], [2, 'First round', 1]])
     expect(s.matches[0].a).toEqual({ name: 'Joe Cullen', avg: 96.96, score: 3, seed: null })
+    expect(s.matches[0].sets).toEqual([[3, 2]])
+    expect(s.matches[1].sets).toEqual([])
     expect(days[1].sessions[0].matches[0]).toMatchObject({ no: 127, round: 'Final', a: null, b: null, winner: null })
   })
 
@@ -139,5 +141,7 @@ describe('parseSchedule', () => {
     expect(final).toMatchObject({ round: 'Final', winner: 0 })
     expect(final.a).toEqual({ name: 'Luke Littler', avg: 106.02, score: 7, seed: '1' })
     expect(final.b?.name).toBe('Gian van Veen')
+    expect(final.sets).toEqual([[2, 3]])
+    expect(wo.sets).toEqual([])
   })
 })

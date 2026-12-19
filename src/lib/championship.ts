@@ -44,6 +44,8 @@ export interface ScheduledMatch extends Match {
   no: number
   /** "First round" … "Final", when known. */
   round: string | null
+  /** Legs won in each set played, as [player a, player b]. */
+  sets: [number, number][]
 }
 
 export interface Session {
@@ -366,7 +368,13 @@ export function parseSchedule(wikitext: string, edition: number, rounds: Round[]
         if (sc && sc[1] !== sc[2]) winner = Number(sc[1]) > Number(sc[2]) ? 0 : 1
         if (walkover) winner = pb?.bold && !pa?.bold ? 1 : 0
         const round = lastRound ?? (a && b ? roundOf.get(pairKey(a.name, b.name)) ?? null : null)
-        session.matches.push({ no, round, a, b, winner, walkover })
+        // The cells after player b hold one {{dart score|legs a|legs b}} per set.
+        const sets: [number, number][] = []
+        for (const cell of cells.slice(idx + 3)) {
+          const leg = cell.match(/dart score\s*\|\s*(\d+)\s*\|\s*(\d+)/i)
+          if (leg) sets.push([Number(leg[1]), Number(leg[2])])
+        }
+        session.matches.push({ no, round, a, b, winner, walkover, sets })
       }
       if (session.matches.length) sessions.push(session)
     }
