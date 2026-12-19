@@ -26,10 +26,13 @@ const STICKY_TOP = 'top-[94px]'
 
 function PlayerRow({ player, won, decided, walkover }: { player: Player | null; won: boolean; decided: boolean; walkover: boolean }) {
   const dim = decided && !won
+  // A seeded player who lost: the upset is printed in red.
+  const seeded = !!player?.seed && /^\d+$/.test(player.seed)
+  const upset = dim && seeded
   return (
     <div className="flex items-center gap-2.5 px-3 py-2" style={{ borderLeft: `3px solid ${won ? 'var(--finish)' : 'transparent'}` }}>
-      <span className="w-6 shrink-0 text-right font-cond text-[13px] font-semibold text-ink-light">{player?.seed && /^\d+$/.test(player.seed) ? player.seed : ''}</span>
-      <span className={`flex-1 min-w-0 truncate font-cond text-[17px] font-semibold tracking-[0.04em] uppercase ${dim ? 'text-[#b3bac5]' : 'text-ink'}`}>
+      <span className={`w-6 shrink-0 text-right font-cond text-[13px] font-semibold ${upset ? 'text-bust' : 'text-ink-light'}`}>{seeded ? player!.seed : ''}</span>
+      <span className={`flex-1 min-w-0 truncate font-cond text-[17px] font-semibold tracking-[0.04em] uppercase ${upset ? 'text-bust' : dim ? 'text-[#b3bac5]' : 'text-ink'}`}>
         {player?.name ?? <span className="text-ink-light normal-case tracking-normal font-normal">To be decided</span>}
       </span>
       {player?.avg != null && <span className="shrink-0 font-cond text-[13px] text-ink-light">{player.avg.toFixed(2)}</span>}
@@ -185,7 +188,7 @@ export function Results({ data, today }: { data: Championship; today: string }) 
         : data.rounds.map((r) => <RoundSection key={r.name} round={r} />)}
 
       <p className="pb-6 font-cond text-xs tracking-[0.06em] text-ink-light">
-        Seeds on the left (qualifiers have none), three-dart averages and sets on the right. Session times in GMT. Results from{' '}
+        Seeds on the left (qualifiers have none); a seed knocked out is shown in red, three-dart averages and sets on the right. Session times in GMT. Results from{' '}
         <a href={data.url} className="underline" target="_blank" rel="noreferrer">
           Wikipedia
         </a>{' '}
