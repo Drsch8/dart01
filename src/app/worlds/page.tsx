@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { AutoRefresh } from '@/components/AutoRefresh'
+import { ModeNav } from '@/components/ModeNav'
 import { BrowserResults } from '@/components/worlds/BrowserResults'
 import { Results, sectionLabel } from '@/components/worlds/Results'
 import { loadChampionship, newestEdition } from '@/lib/championship'
@@ -31,14 +32,8 @@ export default async function WorldsPage({ searchParams }: { searchParams: Promi
     <div className="min-h-screen bg-bg">
       {ongoing && <AutoRefresh seconds={120} />}
 
-      <div className="sticky top-0 z-20 flex h-[53px] items-center justify-between border-b border-rule bg-bg px-4">
-        <h1 className="font-cond text-xs font-semibold tracking-label uppercase text-ink-light">World Championship</h1>
-        <Link
-          href="/"
-          className="border border-rule-strong px-3 py-1.5 font-cond text-[13px] font-semibold tracking-caps uppercase text-ink-light active:border-ink active:text-ink transition-colors"
-        >
-          Back
-        </Link>
+      <div className="sticky top-0 z-20 flex h-[53px] items-center border-b border-rule-strong bg-bg px-2 md:px-4">
+        <ModeNav current="Worlds" compact />
       </div>
 
       <div className="mx-auto flex max-w-6xl flex-col gap-7 px-4 pt-6 md:px-8">
@@ -55,7 +50,7 @@ export default async function WorldsPage({ searchParams }: { searchParams: Promi
                 key={y}
                 href={y === newest ? '/worlds' : `/worlds?edition=${y}`}
                 className={`border px-3 py-1.5 font-cond text-[13px] font-semibold tracking-caps uppercase transition-colors ${
-                  shown === y ? 'border-accent bg-accent text-ink' : 'border-rule-strong text-ink-light active:text-ink'
+                  shown === y ? 'border-accent bg-accent text-ink' : 'border-rule-strong text-[#c9ced6] active:text-ink'
                 }`}
               >
                 {y - 1}/{String(y).slice(2)}

@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
-import Link from 'next/link'
+import { ModeNav } from '@/components/ModeNav'
 import { PillGroup } from './PillGroup'
 import { PlayerNameInput } from './PlayerNameInput'
 import { SetupStats } from './SetupStats'
@@ -129,23 +129,7 @@ export function SetupScreen() {
   return (
     <div className="h-dvh flex flex-col bg-bg">
       <div className="shrink-0 flex items-end justify-between px-4 pt-6 pb-4 md:px-12 md:pt-10 md:pb-6 border-b border-rule">
-        <div className="flex items-end gap-3">
-          <h1 className="font-num text-[clamp(2.5rem,8vw,4rem)] leading-[0.9] tracking-[0.01em]">
-            501
-          </h1>
-          <Link
-            href="/cricket"
-            className="font-cond text-[15px] font-semibold tracking-label uppercase text-ink-light active:text-ink transition-colors pb-1.5"
-          >
-            Cricket
-          </Link>
-          <Link
-            href="/worlds"
-            className="font-cond text-[15px] font-semibold tracking-label uppercase text-ink-light active:text-ink transition-colors pb-1.5"
-          >
-            Worlds
-          </Link>
-        </div>
+        <ModeNav current="501" />
         <button
           onClick={() => setShowHelp(true)}
           className="font-cond text-[13px] font-semibold tracking-caps uppercase text-ink-light active:text-ink border border-rule-strong active:border-ink px-3 py-1.5 transition-colors active:scale-[0.97] transition-transform duration-100 mb-1"
