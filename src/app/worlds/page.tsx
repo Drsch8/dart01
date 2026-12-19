@@ -24,6 +24,8 @@ export default async function WorldsPage({ searchParams }: { searchParams: Promi
   const shown = data?.edition ?? requested ?? newest
   const editions = [newest, newest - 1, newest - 2]
   const ongoing = !data || data.played < data.total
+  // The tournament is played in London, so its days follow UTC/GMT.
+  const today = new Date().toISOString().slice(0, 10)
 
   return (
     <div className="min-h-screen bg-bg">
@@ -62,7 +64,7 @@ export default async function WorldsPage({ searchParams }: { searchParams: Promi
           </div>
         </header>
 
-        {data ? <Results data={data} /> : <BrowserResults edition={requested} />}
+        {data ? <Results data={data} today={today} /> : <BrowserResults edition={requested} />}
       </div>
     </div>
   )

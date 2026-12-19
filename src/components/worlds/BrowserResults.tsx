@@ -38,7 +38,7 @@ export function BrowserResults({ edition }: { edition?: number }) {
     }
   }, [edition])
 
-  if (data) return <Results data={data} />
+  if (data) return <Results data={data} today={new Date().toISOString().slice(0, 10)} />
   return (
     <p className="text-sm text-ink-light">
       {state === 'loading' ? (

@@ -39,12 +39,35 @@ export interface Round {
   matches: Match[]
 }
 
+/** A match as the order of play lists it: numbered, with its round. */
+export interface ScheduledMatch extends Match {
+  no: number
+  /** "First round" … "Final", when known. */
+  round: string | null
+}
+
+export interface Session {
+  /** "Afternoon session". */
+  name: string
+  /** "12:30 GMT". */
+  time: string | null
+  matches: ScheduledMatch[]
+}
+
+export interface Day {
+  /** YYYY-MM-DD. */
+  date: string
+  sessions: Session[]
+}
+
 export interface Championship {
   title: string
   url: string
   edition: number
-  /** Newest round first, final at the top. */
+  /** In playing order: first round first, final last. */
   rounds: Round[]
+  /** The order of play day by day, oldest first; empty when the page has none. */
+  days: Day[]
   champion: string | null
   played: number
   total: number
@@ -228,7 +251,128 @@ export function parseChampionship(wikitext: string): Round[] {
     const unnamed = n.match(/^Round (\d+)$/)
     return unnamed ? Number(unnamed[1]) - 1 : -1
   }
-  return [...byName.values()].sort((x, y) => rank(y.name) - rank(x.name))
+  return [...byName.values()].sort((x, y) => rank(x.name) - rank(y.name))
+}
+
+// ── Order of play ───────────────────────────────────────────────────────────
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const ROUND_CODES: Record<string, string> = {
+  '1': 'First round', '2': 'Second round', '3': 'Third round', '4': 'Fourth round',
+  QF: 'Quarter-finals', SF: 'Semi-finals', F: 'Final',
+}
+
+/** Split a table row on "||" outside nested {{…}} and [[…]]. */
+function splitCells(line: string): string[] {
+  const cells: string[] = []
+  let depth = 0
+  let current = ''
+  for (let i = 0; i < line.length; i++) {
+    const two = line.slice(i, i + 2)
+    if (two === '{{' || two === '[[') { depth++; current += two; i++ }
+    else if ((two === '}}' || two === ']]') && depth > 0) { depth--; current += two; i++ }
+    else if (two === '||' && depth === 0) { cells.push(current); current = ''; i++ }
+    else current += line[i]
+  }
+  cells.push(current)
+  return cells
+}
+
+/** A cell without its leading attributes (`rowspan="4" | 1` → `1`). */
+function cellContent(cell: string): string {
+  const parts = splitTopLevel(cell)
+  if (parts.length > 1 && /=/.test(parts[0]) && !/[{[]/.test(parts[0])) return parts.slice(1).join('|').trim()
+  return cell.trim()
+}
+
+/** Name, average and bold (= winner) from a schedule cell, in either page style. */
+function schedulePlayer(cell: string): { name: string; avg: number | null; bold: boolean } | null {
+  const bold = /'''/.test(cell) || /\|\s*b\s*=\s*1/.test(cell)
+  if (/PDCFlag/.test(cell)) {
+    const team = parseTeam(cell.replace(/'''/g, ''))
+    return team ? { ...team, bold } : null
+  }
+  // Older style: '''[[Luke Littler]]''' 106.02, maybe after a flag template.
+  const text = plain(cell.replace(/\{\{[^{}]*\}\}/g, ''))
+  if (!text) return null
+  const avg = text.match(/\s(\d{2,3}\.\d{1,2})$/)
+  const name = (avg ? text.slice(0, avg.index) : text).trim()
+  return name ? { name, avg: avg ? parseFloat(avg[1]) : null, bold } : null
+}
+
+const pairKey = (a: string, b: string) => [a, b].map((n) => n.toLowerCase()).sort().join('|')
+
+/**
+ * The "Schedule" section: one collapsible box per day, one table per session,
+ * one row per match. Rounds and seeds the table leaves out come from the draw.
+ */
+export function parseSchedule(wikitext: string, edition: number, rounds: Round[] = []): Day[] {
+  const text = stripNoise(wikitext)
+  const start = text.search(/^==\s*Schedule\s*==/m)
+  if (start < 0) return []
+  const rest = text.slice(start + 2)
+  const end = rest.search(/^==[^=]/m)
+  const section = end >= 0 ? rest.slice(0, end) : rest
+
+  const roundOf = new Map<string, string>()
+  const seedOf = new Map<string, string>()
+  for (const r of rounds) {
+    for (const m of r.matches) {
+      if (m.a && m.b) roundOf.set(pairKey(m.a.name, m.b.name), r.name)
+      for (const p of [m.a, m.b]) if (p?.seed) seedOf.set(p.name.toLowerCase(), p.seed)
+    }
+  }
+
+  const days: Day[] = []
+  const boxes = [...section.matchAll(/\{\{\s*hidden begin[^\n]*?title\s*=\s*([^|}\n]+)/gi)]
+  boxes.forEach((box, i) => {
+    const body = section.slice(box.index! + box[0].length, boxes[i + 1]?.index ?? section.length)
+    const d = plain(box[1]).match(/(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{4}))?/)
+    const month = d ? MONTHS.indexOf(d[2].toLowerCase()) : -1
+    if (!d || month < 0) return
+    // Titles sometimes leave out the year: December belongs to the year before the final.
+    const year = d[3] ? Number(d[3]) : month >= 6 ? edition - 1 : edition
+    const date = `${year}-${String(month + 1).padStart(2, '0')}-${d[1].padStart(2, '0')}`
+
+    const sessions: Session[] = []
+    for (const table of body.split(/\n\{\|/).slice(1)) {
+      const caption = plain(table.match(/^\|\+(.*)$/m)?.[1] ?? '')
+      const cap = caption.match(/^(.*?)\s*\((.*)\)\s*$/)
+      const session: Session = { name: (cap ? cap[1] : caption) || 'Session', time: cap ? cap[2] : null, matches: [] }
+      let lastRound: string | null = null
+
+      for (const line of table.split('\n')) {
+        if (!/^\|(?![-+}])/.test(line)) continue
+        const cells = splitCells(line.slice(1)).map(cellContent)
+        const no = parseInt(plain(cells[0] ?? ''), 10)
+        if (!Number.isFinite(no)) continue
+        let idx = 1
+        const code = plain(cells[1] ?? '').toUpperCase()
+        if (/^(?:[1-4]|QF|SF|F)$/.test(code)) {
+          lastRound = ROUND_CODES[code]
+          idx = 2
+        }
+        const pa = schedulePlayer(cells[idx] ?? '')
+        const pb = schedulePlayer(cells[idx + 2] ?? '')
+        const scoreCell = cells[idx + 1] ?? ''
+        const sc = scoreCell.match(/dart score\s*\|\s*(\d+)\s*\|\s*(\d+)/i)
+        const walkover = /w\/o/i.test(scoreCell)
+        const player = (p: typeof pa, score: number | null): Player | null =>
+          p ? { name: p.name, avg: p.avg, score, seed: seedOf.get(p.name.toLowerCase()) ?? null } : null
+        const a = player(pa, sc ? Number(sc[1]) : null)
+        const b = player(pb, sc ? Number(sc[2]) : null)
+
+        let winner: Match['winner'] = null
+        if (sc && sc[1] !== sc[2]) winner = Number(sc[1]) > Number(sc[2]) ? 0 : 1
+        if (walkover) winner = pb?.bold && !pa?.bold ? 1 : 0
+        const round = lastRound ?? (a && b ? roundOf.get(pairKey(a.name, b.name)) ?? null : null)
+        session.matches.push({ no, round, a, b, winner, walkover })
+      }
+      if (session.matches.length) sessions.push(session)
+    }
+    if (sessions.length) days.push({ date, sessions })
+  })
+  return days.sort((x, y) => x.date.localeCompare(y.date))
 }
 
 // ── Fetching ────────────────────────────────────────────────────────────────
@@ -263,7 +407,8 @@ export function buildChampionship(edition: number, wikitext: string, requireDraw
 
   const final = rounds.find((r) => r.name.toLowerCase() === 'final')?.matches[0]
   const champion = final && final.winner !== null ? (final.winner === 0 ? final.a : final.b)?.name ?? null : null
-  return { title: pageTitle(edition), url: pageUrl(edition), edition, rounds, champion, played, total: all.length }
+  const days = parseSchedule(wikitext, edition, rounds)
+  return { title: pageTitle(edition), url: pageUrl(edition), edition, rounds, days, champion, played, total: all.length }
 }
 
 async function fetchWikitext(edition: number): Promise<string | null> {

@@ -122,6 +122,12 @@ export function CricketSetup() {
           >
             501
           </Link>
+          <Link
+            href="/worlds"
+            className="font-cond text-[15px] font-semibold tracking-label uppercase text-ink-light active:text-ink transition-colors pb-1.5"
+          >
+            Worlds
+          </Link>
         </div>
         <button
           onClick={() => setShowHelp(true)}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseChampionship, parseTeam } from './championship'
+import { parseChampionship, parseSchedule, parseTeam } from './championship'
 
 const PAGE = `
 Intro text {{8TeamBracket}} outside the draw is ignored.
@@ -41,8 +41,8 @@ Intro text {{8TeamBracket}} outside the draw is ignored.
 describe('parseChampionship', () => {
   const rounds = parseChampionship(PAGE)
 
-  it('orders rounds from the final back to the first round', () => {
-    expect(rounds.map((r) => r.name)).toEqual(['Final', 'Semi-finals', 'Quarter-finals', 'Round 2', 'First round'])
+  it('orders rounds in playing order, final last', () => {
+    expect(rounds.map((r) => r.name)).toEqual(['First round', 'Round 2', 'Quarter-finals', 'Semi-finals', 'Final'])
   })
 
   it('reads players, seeds, averages, scores and winners', () => {
@@ -65,7 +65,7 @@ describe('parseChampionship', () => {
   })
 
   it('treats empty slots as not yet decided', () => {
-    const final = rounds[0].matches[0]
+    const final = rounds.find((r) => r.name === 'Final')!.matches[0]
     expect(final).toEqual({ a: null, b: null, winner: null, walkover: false })
   })
 
@@ -79,5 +79,65 @@ describe('parseChampionship', () => {
 describe('parseTeam', () => {
   it('reads plain wiki links too', () => {
     expect(parseTeam("'''[[Luke Humphries (darts player)|Luke Humphries]]'''")).toEqual({ name: 'Luke Humphries', avg: null })
+  })
+})
+
+const SCHEDULE_NEW = `
+==Schedule==
+Intro.
+{{hidden begin|expanded=yes|titlestyle=text-align:center;|title=Friday, 11 December 2026}}
+{| class="wikitable" style="text-align: center;"
+|+ '''Evening session (19:00 [[Greenwich Mean Time|GMT]])'''
+! Match no. !! Round !! Player 1 !! Score !! Player 2
+|-
+| '''01''' || rowspan="2" | 1 || {{PDCFlag|Joe Cullen|avg=96.96|b=1}} || {{dart score|3|1}} || {{PDCFlag|Tommy Morris|avg=91.54}} || {{dart score|3|2}}
+|-
+| '''02''' || {{PDCFlag|Cameron Menzies|avg=88.57}} || {{dart score|0|3}} || {{PDCFlag|Jack Drayton|avg=89.84|b=1}} || {{n/a}}
+|}
+{{hidden end}}
+
+{{hidden begin|expanded=yes|title=Sunday, 3 January 2027}}
+{| class="wikitable"
+|+ '''Evening session (19:00 [[Greenwich Mean Time|GMT]])'''
+|-
+| '''127''' || F || style="text-align:center;" |  ||  || style="text-align:center;" |  ||  ||
+|}
+{{hidden end}}
+
+==Draw==
+`
+
+const SCHEDULE_OLD = `
+==Schedule==
+{{hidden begin|expanded=yes|title=Saturday, 3 January}}
+{| class="wikitable"
+|+ '''Evening session (20:00 [[Greenwich Mean Time|GMT]])'''
+|- style=text-align:center;
+| 72 || '''[[Jonny Clayton]]'''  || [[Walkover|w/o]]  || [[Dom Taylor]] ||  colspan=5{{n/a}}
+|- style=text-align:center;
+| 127 || F || '''[[Luke Littler]]''' 106.02 || {{dart score|7|1}} || [[Gian van Veen]] 99.94 || {{dart score|2|3}}
+|}{{hidden end}}
+==Draw==
+`
+
+describe('parseSchedule', () => {
+  it('reads days, sessions, rounds, players and scores', () => {
+    const days = parseSchedule(SCHEDULE_NEW, 2027)
+    expect(days.map((d) => d.date)).toEqual(['2026-12-11', '2027-01-03'])
+    const s = days[0].sessions[0]
+    expect(s).toMatchObject({ name: 'Evening session', time: '19:00 GMT' })
+    expect(s.matches.map((m) => [m.no, m.round, m.winner])).toEqual([[1, 'First round', 0], [2, 'First round', 1]])
+    expect(s.matches[0].a).toEqual({ name: 'Joe Cullen', avg: 96.96, score: 3, seed: null })
+    expect(days[1].sessions[0].matches[0]).toMatchObject({ no: 127, round: 'Final', a: null, b: null, winner: null })
+  })
+
+  it('reads the older style, fills the year in and takes rounds and seeds from the draw', () => {
+    const days = parseSchedule(SCHEDULE_OLD, 2026, parseChampionship(PAGE))
+    expect(days[0].date).toBe('2026-01-03')
+    const [wo, final] = days[0].sessions[0].matches
+    expect(wo).toMatchObject({ no: 72, round: 'Round 2', walkover: true, winner: 0 })
+    expect(final).toMatchObject({ round: 'Final', winner: 0 })
+    expect(final.a).toEqual({ name: 'Luke Littler', avg: 106.02, score: 7, seed: '1' })
+    expect(final.b?.name).toBe('Gian van Veen')
   })
 })
