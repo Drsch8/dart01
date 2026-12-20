@@ -1,6 +1,20 @@
 'use client'
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import type { PlayerStat } from '@/app/api/players/route'
+import { allPlayers, loadHistory, profileOf } from '@/lib/history'
+
+/** Career figures from this device's game history (used when there is no server database). */
+function localStats(): PlayerStat[] {
+  const h = loadHistory()
+  return allPlayers(h).map(name => {
+    const p = profileOf(name, h)
+    return {
+      name, matches: p.games, wins: p.wins, legs_won: 0, avg_score: p.x01.avg, first9_avg: p.x01.first9,
+      co_pct: p.x01.coPct, total_180s: p.x01.t180, total_140s: p.x01.t140, total_100s: p.x01.t100,
+    }
+  })
+}
 
 export function SetupStats() {
   const [players, setPlayers] = useState<PlayerStat[] | null>(null)
@@ -8,8 +22,8 @@ export function SetupStats() {
   useEffect(() => {
     fetch('/api/players')
       .then(r => r.json())
-      .then(d => setPlayers(d.players))
-      .catch(() => setPlayers([]))
+      .then(d => setPlayers(d.players?.length ? d.players : localStats()))
+      .catch(() => setPlayers(localStats()))
   }, [])
 
   const sectionLabel = 'block font-cond text-[11px] font-semibold tracking-label uppercase text-ink-faint mb-2.5'
@@ -25,13 +39,21 @@ export function SetupStats() {
     </div>
   )
 
-  if (players.length === 0) return null
+  if (players.length === 0) return (
+    <div>
+      <span className={sectionLabel}>Career Stats</span>
+      <p className="text-sm text-ink-light">Finished games show up here and in the <Link href="/players" className="underline">player profiles</Link>.</p>
+    </div>
+  )
 
   const th = 'font-cond text-[11px] font-semibold tracking-label uppercase text-ink-faint font-normal pb-2'
 
   return (
     <div>
-      <span className={sectionLabel}>Career Stats</span>
+      <div className="flex items-baseline justify-between">
+        <span className={sectionLabel}>Career Stats</span>
+        <Link href="/players" className="font-cond text-[12px] font-semibold tracking-caps uppercase text-ink-light underline-offset-4 hover:underline">Profiles →</Link>
+      </div>
       <table className="w-full">
         <thead>
           <tr className="border-b border-rule-strong">
@@ -48,7 +70,7 @@ export function SetupStats() {
         <tbody>
           {players.map(p => (
             <tr key={p.name} className="bg-paper border-b-2 border-bg">
-              <td className="py-2 pl-3 font-cond text-base font-semibold tracking-[0.06em] uppercase text-ink truncate max-w-[8rem]">{p.name}</td>
+              <td className="py-2 pl-3 font-cond text-base font-semibold tracking-[0.06em] uppercase text-ink truncate max-w-[8rem]"><Link href={`/players/${encodeURIComponent(p.name)}`}>{p.name}</Link></td>
               <td className="py-2 text-right font-cond text-sm tracking-[0.08em] text-ink-light">{p.matches}</td>
               <td className="py-2 text-right font-cond text-sm tracking-[0.08em] text-ink-light">{p.wins}</td>
               <td className="py-2 text-right font-num text-lg leading-none text-ink">{p.avg_score ?? '—'}</td>

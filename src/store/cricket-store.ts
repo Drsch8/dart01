@@ -1,11 +1,14 @@
 'use client'
 import { create } from 'zustand'
 import type { CricketConfig, CricketSnapshot } from '@/types/cricket'
+import { recordGame, removeGame } from '@/lib/history'
 
 interface CricketStore extends CricketSnapshot {
   screen: 'setup' | 'game'
   config: CricketConfig
   history: CricketSnapshot[]
+  /** Id of this game in the device history. */
+  gameId: string
 
   startGame: (config: CricketConfig) => void
   addMark: (num: number, multiplier?: 1 | 2 | 3) => void
@@ -42,6 +45,7 @@ export const useCricketStore = create<CricketStore>((set, get) => ({
   screen: 'setup',
   config: { p1: '', p2: '', numbers: [20, 19, 18, 17, 16, 15, 25] },
   history: [],
+  gameId: '',
   ...BLANK,
 
   startGame: (config) => {
@@ -49,6 +53,7 @@ export const useCricketStore = create<CricketStore>((set, get) => ({
       screen: 'game',
       config,
       history: [],
+      gameId: `cricket-${Date.now()}`,
       marks: initMarks(config.numbers),
       scores: [0, 0],
       current: 0,
@@ -90,6 +95,18 @@ export const useCricketStore = create<CricketStore>((set, get) => ({
       winner,
       history: [...s.history, snap(s)],
     })
+    if (winner !== null) {
+      const nums = s.config.numbers
+      recordGame({
+        id: s.gameId,
+        kind: 'cricket',
+        playedAt: new Date().toISOString(),
+        label: `Cricket ${Math.min(...nums.filter(n => n !== 25))}–20${nums.includes(25) ? ' + Bull' : ''}`,
+        players: [{ name: s.config.p1, score: newScores[0] }, { name: s.config.p2, score: newScores[1] }],
+        winner: winner === 0 ? s.config.p1 : s.config.p2,
+        result: `${newScores[0]}–${newScores[1]}`,
+      })
+    }
   },
 
   endTurn: () => {
@@ -103,6 +120,7 @@ export const useCricketStore = create<CricketStore>((set, get) => ({
     const { history } = get()
     if (history.length === 0) return
     const prev = history[history.length - 1]
+    if (get().winner !== null && prev.winner === null) removeGame(get().gameId)
     set({ ...prev, history: history.slice(0, -1) })
   },
 

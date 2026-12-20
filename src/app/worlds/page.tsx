@@ -6,11 +6,12 @@ import { BrowserResults } from '@/components/worlds/BrowserResults'
 import { Results } from '@/components/worlds/Results'
 import { sectionLabel } from '@/components/worlds/styles'
 import { loadChampionship, newestEdition } from '@/lib/championship'
+import { liveState } from '@/lib/live'
 
 export const metadata: Metadata = { title: 'World Championship · Darts' }
 
-/** Pages are rebuilt at most every five minutes; the Wikipedia read is cached as long. */
-export const revalidate = 300
+/** Always rendered fresh; the Wikipedia read itself is reused for a minute (see championship.ts). */
+export const dynamic = 'force-dynamic'
 
 /**
  * All knockout results of the PDC World Darts Championship on one page,
@@ -31,7 +32,7 @@ export default async function WorldsPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="min-h-screen bg-bg">
-      {ongoing && <AutoRefresh seconds={120} />}
+      {ongoing && <AutoRefresh seconds={data && liveState(data.days).running ? 60 : 180} />}
 
       <div className="sticky top-0 z-20 flex h-[53px] items-center border-b border-rule-strong bg-bg px-2 md:px-4">
         <ModeNav current="Worlds" compact />

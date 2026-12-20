@@ -1,18 +1,19 @@
 import Link from 'next/link'
 
-/** The three main pages, always in this order. */
+/** The main pages, always in this order. */
 const MODES = [
   { href: '/', label: '501' },
   { href: '/cricket', label: 'Cricket' },
+  { href: '/games', label: 'Games' },
   { href: '/worlds', label: 'Worlds' },
 ] as const
 
 export type Mode = (typeof MODES)[number]['label']
 
 /**
- * The same three links, in the same order, on every main page. In the setup
+ * The same links, in the same order, on every main page. In the setup
  * headers the current page is the big title; in a slim bar (`compact`) all
- * three are small and the current one is marked.
+ * of them are small and the current one is marked.
  */
 export function ModeNav({ current, compact = false }: { current: Mode; compact?: boolean }) {
   if (compact) {
@@ -34,7 +35,7 @@ export function ModeNav({ current, compact = false }: { current: Mode; compact?:
   }
 
   return (
-    <nav className="flex items-end gap-3">
+    <nav className="flex flex-wrap items-end gap-x-3 gap-y-1">
       {MODES.map((m) =>
         m.label === current ? (
           <h1 key={m.href} aria-current="page" className="font-num text-[clamp(2.5rem,8vw,4rem)] leading-[0.9] tracking-[0.01em]">

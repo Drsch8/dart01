@@ -73,6 +73,8 @@ export interface Championship {
   champion: string | null
   played: number
   total: number
+  /** When the server last read Wikipedia (ms); absent for browser reads. */
+  fetchedAt?: number
 }
 
 const API = 'https://en.wikipedia.org/w/api.php'
@@ -419,18 +421,34 @@ export function buildChampionship(edition: number, wikitext: string, requireDraw
   return { title: pageTitle(edition), url: pageUrl(edition), edition, rounds, days, champion, played, total: all.length }
 }
 
-async function fetchWikitext(edition: number): Promise<string | null> {
+/**
+ * Wikitext per edition, kept in this server instance for a minute. Next's own
+ * fetch cache is not used on purpose: it serves the stale copy to the first
+ * visitor after a quiet spell (stale-while-revalidate), so opening the page in
+ * the morning showed last night's results. If Wikipedia refuses (it
+ * rate-limits busy shared addresses), the last good copy is used instead.
+ */
+const FRESH_MS = 60_000
+const memo = new Map<number, { at: number; text: string }>()
+
+async function fetchWikitext(edition: number): Promise<{ text: string; at: number } | null> {
+  const hit = memo.get(edition)
+  if (hit && Date.now() - hit.at < FRESH_MS) return hit
   try {
     const res = await fetch(wikitextUrl(edition), {
       headers: { 'User-Agent': 'darts-scorer-app/1.0 (results page)', 'Api-User-Agent': 'darts-scorer-app/1.0' },
-      // Cached for five minutes, then fetched again on the next visit.
-      next: { revalidate: 300 },
+      cache: 'no-store',
     })
-    if (!res.ok) return null
-    return wikitextOf(await res.json())
+    const text = res.ok ? wikitextOf(await res.json()) : null
+    if (text) {
+      const entry = { at: Date.now(), text }
+      memo.set(edition, entry)
+      return entry
+    }
   } catch {
-    return null
+    // fall through to the last good copy
   }
+  return hit ?? null
 }
 
 /**
@@ -441,14 +459,25 @@ async function fetchWikitext(edition: number): Promise<string | null> {
  * Returns null when Wikipedia could not be read from the server (it rate-limits
  * busy shared addresses); the page then lets the browser try instead.
  */
+/** True from the start of December before the final's year until mid-January. */
+function isUnderway(year: number) {
+  const now = new Date()
+  return now >= new Date(Date.UTC(year - 1, 11, 1)) && now <= new Date(Date.UTC(year, 0, 15))
+}
+
 export async function loadChampionship(edition?: number): Promise<Championship | null> {
   const newest = newestEdition()
   const candidates = edition ? [edition] : [newest, newest - 1]
   for (const year of candidates) {
-    const wikitext = await fetchWikitext(year)
-    if (!wikitext) continue
-    const result = buildChampionship(year, wikitext, !edition)
-    if (result) return result
+    const got = await fetchWikitext(year)
+    if (!got) {
+      // The current edition could not be read: let the browser try, rather
+      // than silently falling back to last year's tournament.
+      if (!edition && year === newest && isUnderway(year)) return null
+      continue
+    }
+    const result = buildChampionship(year, got.text, !edition)
+    if (result) return { ...result, fetchedAt: got.at }
   }
   return null
 }

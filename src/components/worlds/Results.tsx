@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { JumpToLatest, jumpScript } from './JumpToLatest'
 import { sectionLabel } from './styles'
+import { liveState, type LiveState } from '@/lib/live'
 import { pageUrl, type Championship, type Day, type Match, type Player, type Round, type ScheduledMatch } from '@/lib/championship'
 
 /*
@@ -68,6 +69,8 @@ function matchRefs(data: Championship): MatchRef[] {
 
 type View = { kind: 'match'; id: string } | { kind: 'player'; name: string }
 const Open = createContext<(v: View) => void>(() => {})
+/** Numbers of the match on the board now and the one after it. */
+const Live = createContext<{ live: number | null; next: number | null }>({ live: null, next: null })
 
 // ── Cards ───────────────────────────────────────────────────────────────────
 
@@ -102,8 +105,11 @@ function PlayerRow({ player, won, decided, walkover }: { player: Player | null; 
   )
 }
 
-function MatchCard({ match, id, tag }: { match: Match; id: string; tag?: string }) {
+function MatchCard({ match, id, tag, no }: { match: Match; id: string; tag?: string; no?: number }) {
   const open = useContext(Open)
+  const live = useContext(Live)
+  const isLive = no != null && live.live === no
+  const isNext = no != null && live.next === no
   const decided = match.winner !== null
   const go = () => open({ kind: 'match', id })
   return (
@@ -112,9 +118,19 @@ function MatchCard({ match, id, tag }: { match: Match; id: string; tag?: string 
       tabIndex={0}
       onClick={go}
       onKeyDown={(e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go())}
-      className="cursor-pointer border border-rule-strong bg-key transition-colors hover:border-ink-faint active:bg-paper"
+      className={`cursor-pointer border bg-key transition-colors hover:border-ink-faint active:bg-paper ${isLive ? 'border-bust shadow-[0_0_0_1px_var(--bust)]' : 'border-rule-strong'}`}
     >
-      {tag && <div className="px-3 pt-1.5 font-cond text-[12px] font-semibold tracking-caps uppercase text-ink-light">{tag}</div>}
+      {(tag || isLive || isNext) && (
+        <div className="flex items-center gap-2 px-3 pt-1.5 font-cond text-[12px] font-semibold tracking-caps uppercase text-ink-light">
+          {isLive && (
+            <span className="flex items-center gap-1 bg-bust px-1.5 text-white">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Live
+            </span>
+          )}
+          {isNext && <span className="border border-ink-faint px-1.5 text-ink">Up next</span>}
+          {tag}
+        </div>
+      )}
       <PlayerRow player={match.a} won={match.winner === 0} decided={decided} walkover={match.walkover} />
       <div className="mx-3 h-px bg-rule-strong" />
       <PlayerRow player={match.b} won={match.winner === 1} decided={decided} walkover={match.walkover} />
@@ -173,7 +189,7 @@ function DaySection({ day, today, anchors }: { day: Day; today: string; anchors:
             </div>
             <div className={`grid gap-0.5 ${grid(s.matches.length)}`}>
               {s.matches.map((m) => (
-                <MatchCard key={m.no} id={`m${m.no}`} match={m} tag={`Match ${m.no}${m.round && rounds.length > 1 ? ` · ${m.round}` : ''}`} />
+                <MatchCard key={m.no} no={m.no} id={`m${m.no}`} match={m} tag={`Match ${m.no}${m.round && rounds.length > 1 ? ` · ${m.round}` : ''}`} />
               ))}
             </div>
           </div>
@@ -465,8 +481,52 @@ function Sheet({ stack, setStack, refs, champion }: { stack: View[]; setStack: (
 
 // ── Page ────────────────────────────────────────────────────────────────────
 
+/** The match on the board now, or when the next session starts, above the days. */
+function LiveBanner({ state }: { state: LiveState }) {
+  const open = useContext(Open)
+  const m = state.live ?? state.next
+  if (!m || !state.session) return null
+  const sets = state.live?.sets ?? []
+  const won = sets.reduce((acc, [a, b]) => [acc[0] + (a > b ? 1 : 0), acc[1] + (b > a ? 1 : 0)], [0, 0])
+  return (
+    <button
+      onClick={() => open({ kind: 'match', id: `m${m.no}` })}
+      className={`flex flex-col gap-1 border-l-4 px-4 py-3 text-left ${state.live ? 'border-bust bg-[rgba(232,64,47,0.12)]' : 'border-ink-faint bg-key'}`}
+    >
+      <span className="flex flex-wrap items-center gap-x-2 font-cond text-[12px] font-semibold tracking-label uppercase text-[#c9ced6]">
+        {state.live ? (
+          <>
+            <span className="h-2 w-2 animate-pulse rounded-full bg-bust" /> Now playing · {state.session.name.replace(/ session$/i, "")}
+          </>
+        ) : (
+          <>Next · {state.session.name}{state.session.time ? ` · ${state.session.time}` : ''}</>
+        )}
+        {m.round && <span>· {m.round}</span>}
+      </span>
+      <span className="font-cond text-[20px] font-bold tracking-[0.04em] uppercase text-ink">
+        {m.a?.name ?? 'TBD'} <span className="text-ink-light">vs</span> {m.b?.name ?? 'TBD'}
+        {state.live && sets.length > 0 && <span className="ml-2 font-num text-[22px] text-bust">{won[0]}–{won[1]}</span>}
+      </span>
+      {state.live && state.next && (
+        <span className="font-cond text-[13px] tracking-[0.04em] uppercase text-ink-light">
+          Then: {state.next.a?.name ?? 'TBD'} vs {state.next.b?.name ?? 'TBD'}
+        </span>
+      )}
+    </button>
+  )
+}
+
 export function Results({ data, today }: { data: Championship; today: string }) {
   const byDay = data.days.length > 0
+  // The clock only starts after hydration, so server and browser markup agree.
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => {
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+  const live = useMemo(() => (now ? liveState(data.days, now) : null), [data.days, now])
+  const stamp = now && data.fetchedAt ? new Date(data.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
   const refs = useMemo(() => matchRefs(data), [data])
   const [stack, setStack] = useState<View[]>([])
   const open = (v: View) => {
@@ -488,6 +548,7 @@ export function Results({ data, today }: { data: Championship; today: string }) 
 
   return (
     <Open.Provider value={open}>
+    <Live.Provider value={{ live: live?.live?.no ?? null, next: live?.next?.no ?? null }}>
       <JumpToLatest target={target} />
       <nav className="sticky top-[53px] z-10 -mx-4 flex h-[41px] items-center gap-4 overflow-x-auto border-b border-rule-strong bg-bg px-4 font-cond text-[13px] font-semibold tracking-caps uppercase text-[#c9ced6] md:-mx-8 md:px-8">
         {data.rounds.map((r) => (
@@ -503,8 +564,11 @@ export function Results({ data, today }: { data: Championship; today: string }) 
       </nav>
 
       <div className="font-cond text-sm tracking-caps uppercase text-[#c9ced6]">
-        {data.played} of {data.total} matches played{data.played < data.total ? ' · updates automatically' : ''}
+        {data.played} of {data.total} matches played
+        {data.played < data.total ? ` · updates automatically${stamp ? ` · as of ${stamp}` : ''}` : ''}
       </div>
+
+      {live && <LiveBanner state={live} />}
 
       {data.champion && (
         <button
@@ -534,6 +598,7 @@ export function Results({ data, today }: { data: Championship; today: string }) 
       </p>
 
       {stack.length > 0 && <Sheet stack={stack} setStack={setStack} refs={refs} champion={data.champion} />}
+    </Live.Provider>
     </Open.Provider>
   )
 }
