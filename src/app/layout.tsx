@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Anton, Barlow, Barlow_Condensed } from 'next/font/google'
 import './globals.css'
+import { RegisterSW } from '@/components/RegisterSW'
 
 const anton = Anton({
   weight: ['400'],
@@ -46,7 +47,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${anton.variable} ${barlowCondensed.variable} ${barlow.variable}`}>
-      <body className="font-sans bg-bg text-ink text-sm min-h-screen antialiased">{children}</body>
+      <body className="font-sans bg-bg text-ink text-sm min-h-screen antialiased">
+        {children}
+        <RegisterSW />
+      </body>
     </html>
   )
 }
