@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { ModeNav } from '@/components/ModeNav'
 import { PillGroup } from './PillGroup'
 import { PlayerNameInput } from './PlayerNameInput'
@@ -222,6 +223,9 @@ export function SetupScreen() {
           >
             Throw first dart
           </button>
+          <Link href="/setups" className="self-center font-cond text-[13px] tracking-label uppercase text-ink-light hover:text-ink">
+            Try other scoring screens →
+          </Link>
         </div>
 
         {/* ── Career stats ── */}
